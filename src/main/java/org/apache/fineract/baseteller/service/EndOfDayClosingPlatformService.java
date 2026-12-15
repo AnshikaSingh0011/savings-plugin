@@ -113,7 +113,8 @@ public class EndOfDayClosingPlatformService {
         throw invalid("idempotency.conflict", "Idempotency key was used for another declaration.");
       return stored(previous.get(0).id(), user);
     }
-    OfficeOperationalGuard.requireActive(jdbc, cashier.officeId());
+    // Closing stays allowed at a disabled branch so its books can be reconciled (MX-743).
+    OfficeOperationalGuard.lockPosting(jdbc, cashier.officeId());
     if (Boolean.TRUE.equals(
         jdbc.queryForObject(
             "SELECT COUNT(*)>0 FROM m_cashier_reconciliation WHERE cashier_id=? AND"

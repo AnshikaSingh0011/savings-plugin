@@ -122,7 +122,8 @@ public class CashManagementPlatformServiceImpl
       validateFingerprint(existing, fingerprint);
       return closing(existing.id(), authorizer);
     }
-    OfficeOperationalGuard.requireActive(jdbcTemplate, cashier.getOfficeId());
+    // Closing stays allowed at a disabled branch so its drawers can be reconciled (MX-743).
+    OfficeOperationalGuard.lockPosting(jdbcTemplate, cashier.getOfficeId());
     cashier = cashier(request.cashierId(), request.businessDate(), authorizer);
     if (authorizer.getStaffId() != null && authorizer.getStaffId().equals(cashier.getStaffId())) {
       throw invalid(

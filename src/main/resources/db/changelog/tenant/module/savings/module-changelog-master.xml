@@ -140,7 +140,7 @@
   <include file="parts/115-base-teller-multi-deposit-session.xml" relativeToChangelogFile="true"/>
   <include file="parts/116-legal-figure.xml" relativeToChangelogFile="true"/>
 
-  <include file="parts/115-office-operational-profile.xml" relativeToChangelogFile="true"/>
-  <include file="parts/116-office-mobile-stop.xml" relativeToChangelogFile="true"/>
-  <include file="parts/117-service-catalog.xml" relativeToChangelogFile="true"/>
+  <include file="parts/117-office-operational-profile.xml" relativeToChangelogFile="true"/>
+  <include file="parts/118-office-mobile-stop.xml" relativeToChangelogFile="true"/>
+  <include file="parts/119-service-catalog.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

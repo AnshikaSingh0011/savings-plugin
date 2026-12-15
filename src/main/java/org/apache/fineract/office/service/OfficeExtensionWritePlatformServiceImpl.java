@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
@@ -81,7 +82,7 @@ public class OfficeExtensionWritePlatformServiceImpl
     String serviceName = this.fromJsonHelper.extractStringNamed("serviceName", request);
     boolean useCatalogName = catalogId != null && serviceName == null;
     if (catalogId != null) {
-      String catalogName = serviceCatalog.linkName(catalogId, username);
+      String catalogName = serviceCatalog.linkName(catalogId, username, true);
       if (useCatalogName) serviceName = catalogName;
     }
     validateServiceName(serviceName);
@@ -138,7 +139,11 @@ public class OfficeExtensionWritePlatformServiceImpl
     final Long catalogId = catalogId(request.get("catalogServiceId"));
     if (hasName || catalogId != null) {
       String name = hasName ? this.fromJsonHelper.extractStringNamed("serviceName", request) : null;
-      String catalogName = catalogId == null ? null : serviceCatalog.linkName(catalogId, username);
+      String catalogName =
+          catalogId == null
+              ? null
+              : serviceCatalog.linkName(
+                  catalogId, username, !catalogId.equals(linkedCatalogId(officeId, serviceId)));
       boolean useCatalogName = name == null && catalogName != null;
       if (useCatalogName) name = catalogName;
       validateServiceName(name);
@@ -322,6 +327,22 @@ public class OfficeExtensionWritePlatformServiceImpl
           400, "error.msg.office.service.invalid.body", "The request must be a JSON object.");
     }
     return element.getAsJsonObject();
+  }
+
+  /** The catalog service the office service is linked to now, or null. */
+  private Long linkedCatalogId(Long officeId, Long serviceId) {
+    return this.namedJdbcTemplate
+        .query(
+            "SELECT catalog_service_id FROM m_selfservice_office_service"
+                + " WHERE id = :serviceId AND office_id = :officeId",
+            new MapSqlParameterSource()
+                .addValue("serviceId", serviceId)
+                .addValue("officeId", officeId),
+            (rs, row) -> rs.getObject(1, Long.class))
+        .stream()
+        .filter(Objects::nonNull)
+        .findFirst()
+        .orElse(null);
   }
 
   private static Long catalogId(JsonElement value) {

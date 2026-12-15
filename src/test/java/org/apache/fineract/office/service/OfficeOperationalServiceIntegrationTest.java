@@ -137,7 +137,7 @@ class OfficeOperationalServiceIntegrationTest {
               .findCorrectDatabaseImplementation(new JdbcConnection(connection));
       var liquibase =
           new Liquibase(
-              "db/changelog/tenant/module/savings/parts/115-office-operational-profile.xml",
+              "db/changelog/tenant/module/savings/parts/117-office-operational-profile.xml",
               new ClassLoaderResourceAccessor(),
               database);
       liquibase.update(new Contexts(), new LabelExpression());
@@ -155,6 +155,7 @@ class OfficeOperationalServiceIntegrationTest {
     var json = mock(FromJsonHelper.class);
     var body = JsonParser.parseString(BODY);
     when(json.parse(BODY)).thenReturn(body);
+    when(json.parse("{}")).thenReturn(JsonParser.parseString("{}"));
     when(json.extractStringNamed("reason", body)).thenReturn("Seasonal closure");
     when(json.extractLocalDateNamed("effectiveFrom", body)).thenReturn(TODAY);
     when(json.extractLocalDateNamed("plannedReenableOn", body)).thenReturn(TODAY.plusDays(1));
@@ -217,6 +218,36 @@ class OfficeOperationalServiceIntegrationTest {
     jdbc.update("UPDATE m_cashier_reconciliation SET status='COMPLETED' WHERE office_id=2");
     transaction.executeWithoutResult(ignored -> service.changeStatus(2, "disable", BODY));
     assertEquals(Status.DISABLED, service.profile(2).status());
+  }
+
+  @Test
+  void childCannotBeEnabledOrReopenedWhileItsParentIsDisabled() {
+    jdbc.update("INSERT INTO m_office VALUES (3, 2, 'Child branch', '.2.3.')");
+    transaction.executeWithoutResult(ignored -> service.changeStatus(3, "disable", BODY));
+    transaction.executeWithoutResult(ignored -> service.changeStatus(2, "disable", BODY));
+
+    var rejected =
+        assertThrows(
+            WebApplicationException.class,
+            () ->
+                transaction.executeWithoutResult(
+                    ignored -> service.changeStatus(3, "enable", null)));
+    assertEquals(403, rejected.getResponse().getStatus());
+    assertEquals(
+        "error.msg.office.parent.disabled",
+        ((Map<?, ?>) rejected.getResponse().getEntity()).get("userMessageGlobalisationCode"));
+
+    LocalDate due = TODAY.plusDays(1);
+    transaction.executeWithoutResult(ignored -> service.reopenIfDue(3, due));
+    assertEquals(Status.DISABLED, service.profile(3).status());
+
+    // Parents are returned first, so one scheduler run reopens both offices.
+    assertEquals(java.util.List.of(2L, 3L), service.officesDueToReopen(due));
+    for (long officeId : service.officesDueToReopen(due)) {
+      transaction.executeWithoutResult(ignored -> service.reopenIfDue(officeId, due));
+    }
+    assertEquals(Status.ACTIVE, service.profile(2).status());
+    assertEquals(Status.ACTIVE, service.profile(3).status());
   }
 
   @Test

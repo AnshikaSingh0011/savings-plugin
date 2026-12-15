@@ -18,6 +18,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.baseteller.service.CashierCashLedger;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResultBuilder;
@@ -31,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class OfficeOperationalService {
 
   private final JdbcTemplate jdbc;
@@ -228,6 +230,11 @@ public class OfficeOperationalService {
             "The planned reopening date must be after the effective date.");
       }
       validateDisable(id, office, businessDate);
+    } else if (!parentActive(office)) {
+      throw error(
+          403,
+          "error.msg.office.parent.disabled",
+          "Enable the parent office before enabling this office.");
     }
     ensureProfile(id, actor.getUsername());
     writeStatus(id, from, to, reason, note, effectiveFrom, reenableOn, actor.getUsername());
@@ -339,8 +346,9 @@ public class OfficeOperationalService {
   public List<Long> officesDueToReopen(LocalDate today) {
     return jdbc.queryForList(
         """
-        SELECT office_id FROM m_office_operational_profile
-        WHERE status='DISABLED' AND planned_reenable_on<=? ORDER BY office_id
+        SELECT p.office_id FROM m_office_operational_profile p JOIN m_office o ON o.id=p.office_id
+        WHERE p.status='DISABLED' AND p.planned_reenable_on<=?
+        ORDER BY LENGTH(o.hierarchy), p.office_id
         """,
         Long.class,
         today);
@@ -349,13 +357,31 @@ public class OfficeOperationalService {
   @Transactional
   public void reopenIfDue(long id, LocalDate today) {
     OfficeOperationalGuard.lockStatusChange(jdbc, id);
-    jdbc.queryForObject("SELECT id FROM m_office WHERE id=? FOR UPDATE", Long.class, id);
+    Long parentId =
+        jdbc.queryForObject("SELECT parent_id FROM m_office WHERE id=? FOR UPDATE", Long.class, id);
     Profile profile = readProfile(id);
     if (profile.status() == Status.DISABLED
         && profile.plannedReenableOn() != null
         && !LocalDate.parse(profile.plannedReenableOn()).isAfter(today)) {
+      if (!parentActive(new Office(parentId))) {
+        // Stays disabled and is retried on each run until the parent office is enabled.
+        log.warn("Office {} is due to reopen but its parent office is disabled", id);
+        return;
+      }
       writeStatus(id, Status.DISABLED, Status.ACTIVE, null, null, today, null, "system");
     }
+  }
+
+  /**
+   * Holds the parent's status lock until commit, so the parent cannot be disabled while this office
+   * is being enabled; disabling the parent checks for active children under that lock.
+   */
+  private boolean parentActive(Office office) {
+    if (office.parentId() == null) {
+      return true;
+    }
+    OfficeOperationalGuard.lockStatusChange(jdbc, office.parentId());
+    return readProfile(office.parentId()).status() == Status.ACTIVE;
   }
 
   private void ensureProfile(long id, String username) {

@@ -219,8 +219,15 @@ public class ServiceCatalogService {
 
   /** Shares the catalog row lock with code changes and deletion until the office link commits. */
   @Transactional(propagation = Propagation.MANDATORY)
-  public String linkName(long id, String username) {
+  public String linkName(long id, String username, boolean newLink) {
     CatalogRow service = catalog(id, true);
+    // An office keeps an existing link after deactivation, but cannot start offering the service.
+    if (newLink && !service.entry().active()) {
+      throw error(
+          400,
+          "error.msg.service.catalog.inactive",
+          "Activate this catalog service before assigning it to an office.");
+    }
     if (!service.codeLocked()) {
       jdbc.update(
           "UPDATE m_service_catalog SET code_locked=true, updated_by=?,"

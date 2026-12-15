@@ -210,6 +210,16 @@ class ServiceCatalogApiHttpIntegrationTest extends SavingsIntegrationTestBase {
         .then()
         .body("[0].active", equalTo(false))
         .body("[0].catalogActive", equalTo(false));
+    // An inactive catalog service cannot be newly assigned, but existing links can still be edited.
+    post(first, Map.of("catalogServiceId", service), 400)
+        .then()
+        .body("userMessageGlobalisationCode", equalTo("error.msg.service.catalog.inactive"));
+    request(
+        "PUT",
+        first + "/" + legacy,
+        Map.of("catalogServiceId", service, "serviceName", "Legacy desk updated"),
+        400);
+    request("PUT", override, Map.of("catalogServiceId", service, "active", false), 200);
     request("DELETE", path, null, 403)
         .then()
         .body("userMessageGlobalisationCode", equalTo("error.msg.service.catalog.in.use"));
