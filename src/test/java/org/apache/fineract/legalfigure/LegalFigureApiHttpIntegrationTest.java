@@ -82,7 +82,7 @@ class LegalFigureApiHttpIntegrationTest extends SavingsIntegrationTestBase {
         .statusCode(204);
     executeSql(
         """
-        UPDATE c_configuration SET enabled=true WHERE name='enable_business_date';
+        UPDATE c_configuration SET enabled=true WHERE name='enable-business-date';
         INSERT INTO m_business_date(type, date, version, created_by, last_modified_by, created_on_utc, last_modified_on_utc)
         VALUES ('BUSINESS_DATE', DATE '2026-12-14', 0, 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
           ('COB_DATE', DATE '2026-12-13', 0, 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
